@@ -14,9 +14,9 @@ import org.cyclops.cyclopscore.ingredient.collection.IIngredientCollection;
  *     <li>Changes that do not go through insertion or extraction, such as a reset or a full replacement
  *     of the contents, emit a {@link Change#DELETION} of all previous contents
  *     followed by an {@link Change#ADDITION} of all new contents.
- *     These two may be coalesced into the net difference.</li>
- *     <li>Applying all emitted changes in order to the contents at the time a listener was added
- *     yields the current contents of the storage.</li>
+ *     These two may be combined into the net difference.</li>
+ *     <li>Applying all emitted changes in order on top of the contents at the time the listener was added
+ *     must lead to the current contents of the storage.</li>
  * </ul>
  *
  * Adding a listener does not emit the current contents.
@@ -56,7 +56,7 @@ public interface IIngredientComponentStorageChangeEmitter<T, M> {
         /**
          * Called when the contents of a storage have changed.
          *
-         * Each instance carries the changed quantity, not the resulting quantity in the storage.
+         * Each instance stores its changed quantity.
          * The collection is never empty, and may contain multiple instances that are equal when ignoring quantity,
          * for example when a quantity exceeds {@link org.cyclops.commoncapabilities.api.ingredient.IIngredientMatcher#getMaximumQuantity()}.
          * Consumers must therefore sum quantities per instance.
