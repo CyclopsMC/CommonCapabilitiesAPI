@@ -1,6 +1,6 @@
 package org.cyclops.commoncapabilities.api.ingredient.storage;
 
-import org.cyclops.cyclopscore.ingredient.collection.IIngredientCollection;
+import java.util.Collection;
 
 /**
  * An optional companion of {@link IIngredientComponentStorage} that pushes changes in its contents to listeners,
@@ -67,7 +67,7 @@ public interface IIngredientComponentStorageChangeEmitter<T, M> {
          * @param change The type of change.
          * @param instances The changed instances.
          */
-        public void onChange(Change change, IIngredientCollection<T, M> instances);
+        public void onChange(Change change, Collection<T> instances);
 
     }
 

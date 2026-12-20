@@ -2,12 +2,13 @@ package org.cyclops.commoncapabilities.api.ingredient.storage;
 
 import org.cyclops.commoncapabilities.api.ingredient.IIngredientMatcher;
 import org.cyclops.commoncapabilities.api.ingredient.IngredientComponent;
-import org.cyclops.cyclopscore.ingredient.collection.IIngredientCollection;
-import org.cyclops.cyclopscore.ingredient.collection.IngredientArrayList;
-import org.cyclops.cyclopscore.ingredient.collection.IngredientCollectionPrototypeMap;
+import org.cyclops.commoncapabilities.api.ingredient.IngredientInstanceWrapper;
 
 import javax.annotation.Nullable;
-import java.util.Iterator;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -36,7 +37,7 @@ public class DefaultIngredientComponentStorageChangeEmitter<T, M> implements IIn
     private final CopyOnWriteArrayList<IChangeListener<T, M>> listeners;
     private int batchDepth;
     @Nullable
-    private IngredientCollectionPrototypeMap<T, M> batchQuantities;
+    private Map<IngredientInstanceWrapper<T, M>, Long> batchQuantities;
 
     /**
      * @param component The ingredient component, which must have a primary quantifier.
@@ -124,7 +125,7 @@ public class DefaultIngredientComponentStorageChangeEmitter<T, M> implements IIn
             throw new IllegalStateException("endBatch was called without a matching beginBatch");
         }
         if (--batchDepth == 0 && batchQuantities != null) {
-            IngredientCollectionPrototypeMap<T, M> quantities = batchQuantities;
+            Map<IngredientInstanceWrapper<T, M>, Long> quantities = batchQuantities;
             batchQuantities = null;
             flush(quantities);
         }
@@ -141,28 +142,30 @@ public class DefaultIngredientComponentStorageChangeEmitter<T, M> implements IIn
         T copy = matcher.copy(prototype);
         if (batchDepth > 0) {
             if (batchQuantities == null) {
-                batchQuantities = new IngredientCollectionPrototypeMap<>(component, true);
+                batchQuantities = new HashMap<>();
             }
             long delta = change == Change.ADDITION ? quantity : -quantity;
-            batchQuantities.setQuantity(copy, Math.addExact(batchQuantities.getQuantity(copy), delta));
+            IngredientInstanceWrapper<T, M> key = new IngredientInstanceWrapper<>(component, matcher.withQuantity(copy, 1));
+            batchQuantities.merge(key, delta, (a, b) -> {
+                long sum = Math.addExact(a, b);
+                return sum == 0 ? null : sum;
+            });
         } else {
-            IngredientArrayList<T, M> instances = new IngredientArrayList<>(component);
+            List<T> instances = new ArrayList<>();
             addSplit(instances, copy, quantity);
             notifyListeners(change, instances);
         }
     }
 
-    protected void flush(IngredientCollectionPrototypeMap<T, M> quantities) {
-        IngredientArrayList<T, M> deletions = new IngredientArrayList<>(component);
-        IngredientArrayList<T, M> additions = new IngredientArrayList<>(component);
-        Iterator<Map.Entry<T, Long>> it = quantities.prototypeIterator();
-        while (it.hasNext()) {
-            Map.Entry<T, Long> entry = it.next();
+    protected void flush(Map<IngredientInstanceWrapper<T, M>, Long> quantities) {
+        List<T> deletions = new ArrayList<>();
+        List<T> additions = new ArrayList<>();
+        for (Map.Entry<IngredientInstanceWrapper<T, M>, Long> entry : quantities.entrySet()) {
             long quantity = entry.getValue();
             if (quantity < 0) {
-                addSplit(deletions, entry.getKey(), -quantity);
+                addSplit(deletions, entry.getKey().getInstance(), -quantity);
             } else if (quantity > 0) {
-                addSplit(additions, entry.getKey(), quantity);
+                addSplit(additions, entry.getKey().getInstance(), quantity);
             }
         }
         if (!deletions.isEmpty()) {
@@ -173,7 +176,7 @@ public class DefaultIngredientComponentStorageChangeEmitter<T, M> implements IIn
         }
     }
 
-    protected void addSplit(IngredientArrayList<T, M> instances, T prototype, long quantity) {
+    protected void addSplit(List<T> instances, T prototype, long quantity) {
         IIngredientMatcher<T, M> matcher = component.getMatcher();
         long maxQuantity = matcher.getMaximumQuantity();
         while (quantity > 0) {
@@ -183,7 +186,7 @@ public class DefaultIngredientComponentStorageChangeEmitter<T, M> implements IIn
         }
     }
 
-    protected void notifyListeners(Change change, IIngredientCollection<T, M> instances) {
+    protected void notifyListeners(Change change, Collection<T> instances) {
         for (IChangeListener<T, M> listener : listeners) {
             listener.onChange(change, instances);
         }
