@@ -7,14 +7,19 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeInput;
 import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.item.crafting.display.*;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.crafting.CompoundIngredient;
+import net.neoforged.neoforge.common.crafting.DataComponentIngredient;
+import net.neoforged.neoforge.common.crafting.ICustomIngredient;
 import net.neoforged.neoforge.common.crafting.SizedIngredient;
 import org.cyclops.commoncapabilities.api.capability.itemhandler.ItemMatch;
+import org.cyclops.commoncapabilities.api.ingredient.IPrototypedIngredient;
 import org.cyclops.commoncapabilities.api.ingredient.IngredientComponent;
 import org.cyclops.commoncapabilities.api.ingredient.MixedIngredients;
 import org.cyclops.commoncapabilities.api.ingredient.PrototypedIngredient;
@@ -108,8 +113,7 @@ public class RecipeHandlerHelpers {
         if (display != null) {
             return getPrototypesFromDisplay(display, count);
         } else if (ingredient.isCustom()) {
-            return new PrototypedIngredientAlternativesList<>(Lists.newArrayList(new PrototypedIngredient<>(IngredientComponent.ITEMSTACK,
-                    overrideStackCount(new ItemStack(ingredient.getCustomIngredient().items().findFirst().get().value()), count), ItemMatch.ITEM | ItemMatch.DATA)));
+            return getPrototypesFromCustomIngredient(ingredient.getCustomIngredient(), count);
         } else {
             PrototypedIngredientAlternativesList<ItemStack, Integer> prototypes = new PrototypedIngredientAlternativesList<>(ingredient.getValues().stream()
                     .map(item -> new PrototypedIngredient<>(IngredientComponent.ITEMSTACK, overrideStackCount(new ItemStack(item), count), ItemMatch.ITEM))
@@ -133,8 +137,7 @@ public class RecipeHandlerHelpers {
         if (display != null) {
             return getPrototypesFromDisplay(display, count, contextMap);
         } else if (ingredient.isCustom()) {
-            return new PrototypedIngredientAlternativesList<>(Lists.newArrayList(new PrototypedIngredient<>(IngredientComponent.ITEMSTACK,
-                    overrideStackCount(new ItemStack(ingredient.getCustomIngredient().items().findFirst().get().value()), count), ItemMatch.ITEM | ItemMatch.DATA)));
+            return getPrototypesFromCustomIngredient(ingredient.getCustomIngredient(), count);
         } else {
             PrototypedIngredientAlternativesList<ItemStack, Integer> prototypes = new PrototypedIngredientAlternativesList<>(ingredient.getValues().stream()
                     .map(item -> new PrototypedIngredient<>(IngredientComponent.ITEMSTACK, overrideStackCount(new ItemStack(item), count), ItemMatch.ITEM))
@@ -144,6 +147,30 @@ public class RecipeHandlerHelpers {
             }
             return prototypes;
         }
+    }
+
+    private static IPrototypedIngredientAlternatives<ItemStack, Integer> getPrototypesFromCustomIngredient(ICustomIngredient ingredient, int count) {
+        List<IPrototypedIngredient<ItemStack, Integer>> prototypes;
+        if (ingredient instanceof CompoundIngredient compoundIngredient) {
+            // Any of the children may match
+            prototypes = Lists.newArrayList();
+            for (Ingredient child : compoundIngredient.children()) {
+                prototypes.addAll(getPrototypesFromIngredient(child, null, count).getAlternatives());
+            }
+        } else if (ingredient instanceof DataComponentIngredient dataComponentIngredient) {
+            prototypes = dataComponentIngredient.itemSet().stream()
+                    .map(item -> new PrototypedIngredient<>(IngredientComponent.ITEMSTACK,
+                            overrideStackCount(new ItemStackTemplate(item, 1, dataComponentIngredient.components()).create(), count), ItemMatch.ITEM | ItemMatch.DATA))
+                    .collect(Collectors.toList());
+        } else {
+            prototypes = ingredient.items()
+                    .map(item -> new PrototypedIngredient<>(IngredientComponent.ITEMSTACK, overrideStackCount(new ItemStack(item), count), ItemMatch.ITEM))
+                    .collect(Collectors.toList());
+        }
+        if (prototypes.isEmpty()) {
+            prototypes = Lists.newArrayList(new PrototypedIngredient<>(IngredientComponent.ITEMSTACK, ItemStack.EMPTY, ItemMatch.ITEM));
+        }
+        return new PrototypedIngredientAlternativesList<>(prototypes);
     }
 
     protected static ItemStack overrideStackCount(ItemStack stack, int count) {
